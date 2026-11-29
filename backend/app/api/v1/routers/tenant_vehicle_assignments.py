@@ -12,6 +12,7 @@ from app.models.vehicle_assignment import VehicleAssignment
 from app.schemas.vehicle_assignment import (
     VehicleAssignmentCreate,
     VehicleAssignmentResponse,
+    AvailableDriverResponse,
 )
 from datetime import datetime, timezone
 
@@ -132,6 +133,7 @@ def create_vehicle_assignment(
         db.commit()
         db.refresh(assignment)
     except IntegrityError:
+        db.rollback()
         raise HTTPException(
             status_code=409,
             detail="Vehicle assignment conflict",
@@ -239,3 +241,33 @@ def list_vehicle_assignment_history(
     ).all()
 
     return assignments
+
+@router.get(
+    "/available-drivers",
+    response_model=list[AvailableDriverResponse],
+)
+def list_available_drivers(
+    current_user: User = Depends(require_fleet_management),
+    db: Session = Depends(get_db),
+):
+    active_assignments = (
+        select(VehicleAssignment.driver_id)
+        .where(
+            VehicleAssignment.tenant_id
+            == current_user.tenant_id,
+            VehicleAssignment.released_at.is_(None),
+        )
+    )
+
+    statement = (
+        select(User)
+        .where(
+            User.tenant_id == current_user.tenant_id,
+            User.role == "driver",
+            User.is_active.is_(True),
+            User.id.not_in(active_assignments),
+        )
+        .order_by(User.full_name.asc())
+    )
+
+    return list(db.scalars(statement).all())

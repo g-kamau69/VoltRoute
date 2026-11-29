@@ -1,19 +1,21 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.auth.tenant_dependencies import require_fleet_management
+from app.auth.tenant_dependencies import require_fleet_management, require_tenant_admin
 from app.database import get_db
 from app.models.user import User
 
 from app.schemas.driver import (
     DriverResponse,
     DriverSummaryResponse,
+    DriverUpdate,
 )
 
 from app.services.driver_service import (
     list_drivers,
     get_driver,
     get_driver_summary,
+    update_driver,
 )
 
 
@@ -84,3 +86,21 @@ def retrieve_driver(
         )
 
     return driver
+
+
+@router.patch(
+    "/{driver_id}",
+    response_model=DriverResponse,
+)
+def update_tenant_driver(
+    driver_id: int,
+    payload: DriverUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_tenant_admin),
+):
+    return update_driver(
+        db=db,
+        tenant_id=user.tenant_id,
+        driver_id=driver_id,
+        payload=payload,
+    )

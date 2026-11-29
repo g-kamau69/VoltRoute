@@ -29,3 +29,10 @@ class VehicleAssignmentResponse(BaseModel):
     notes: str | None
 
     model_config = ConfigDict(from_attributes=True)
+
+class AvailableDriverResponse(BaseModel):
+    id: int
+    full_name: str
+    email: str
+
+    model_config = ConfigDict(from_attributes=True)

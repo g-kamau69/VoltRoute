@@ -1,8 +1,7 @@
-
 from datetime import datetime, timezone
-
-from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy import Boolean,DateTime, ForeignKey, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.dialects.postgresql import JSONB
 
 from .base import Base
 
@@ -18,11 +17,15 @@ class TenantRegistrationRequest(Base):
         String(150),
         nullable=False
     )
-
+    organization_type: Mapped[str | None] = mapped_column( String(100), nullable=True )
+    registration_number: Mapped[str | None] = mapped_column( String(100), nullable=True )
+    country: Mapped[str | None] = mapped_column( String(100), nullable=True )
+    city: Mapped[str | None] = mapped_column( String(100), nullable=True )  
     contact_name: Mapped[str] = mapped_column(
         String(150),
         nullable=False
     )
+    contact_role: Mapped[str | None] = mapped_column( String(100), nullable=True )
 
     contact_email: Mapped[str] = mapped_column(
         String(255),
@@ -61,3 +64,14 @@ class TenantRegistrationRequest(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False
     )
+    vehicle_types: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    fleet_size: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    capabilities: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    consent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false(),)
+    consented_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), 
+        nullable=True)
+
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending")

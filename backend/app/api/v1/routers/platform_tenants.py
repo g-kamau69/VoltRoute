@@ -24,7 +24,9 @@ from app.auth.invitation_tokens import (
     hash_invitation_token,
 )
 from app.models.tenant_invitation import TenantInvitation
-
+from app.services.identity_service import reserve_unique_namespace
+from app.services.email.invitations import send_tenant_invitation_email
+from app.services.email.sender import EmailDeliveryError
 router = APIRouter(
     prefix="/platform/tenant-requests",
     tags=["Platform Tenant Management"],
@@ -104,6 +106,10 @@ def approve_tenant_registration(
                 detail="This registration request has already been reviewed",
             )
 
+        organization_name = registration.organization_name.strip()
+
+        organization_slug = reserve_unique_namespace(db, organization_name)
+
         # Prevent creation of a duplicate organization.
         existing_tenant = db.scalar(
             select(Tenant.id).where(
@@ -121,7 +127,8 @@ def approve_tenant_registration(
         now = datetime.now(timezone.utc)
 
         tenant = Tenant(
-            name=registration.organization_name,
+            name=organization_name,
+            slug=organization_slug,
             status="active",
             approved_by=admin.id,
             approved_at=now,
@@ -144,13 +151,12 @@ def approve_tenant_registration(
         )
 
         db.add(invitation)
+        db.flush()
 
         registration.status = "approved"
-
-        # # registration.status = "approved"
-        # # registration.reviewed_by = admin.id
-        # # registration.reviewed_at = now
-        # # registration.review_notes = payload.review_notes
+        registration.reviewed_by = admin.id
+        registration.reviewed_at = now
+        registration.review_notes = payload.review_notes
 
         audit_log = AdminAuditLog(
         admin_id=admin.id,
@@ -159,12 +165,26 @@ def approve_tenant_registration(
         target_id=registration.id,
         details=(
             f"Approved organization: "
-                f"{registration.organization_name}; "
-                f"Tenant ID: {tenant.id}"
+                f"{tenant.name}; "
+                f"Tenant ID: {tenant.id}; "
+                f"Namespace: {tenant.slug}; "
+                f"Administrator invitation ID: {invitation.id}"
             ),
         )
 
         db.add(audit_log)
+        db.flush()
+
+        send_tenant_invitation_email(
+            recipient_email=invitation.email,
+            recipient_name=invitation.full_name,
+            organization_name=tenant.name,
+            tenant_id=tenant.id,
+            role=invitation.role,   
+            invitation_token=raw_invitation_token,
+            expires_at=invitation.expires_at,
+        )
+
         db.commit()
         db.refresh(registration)
 
@@ -174,12 +194,28 @@ def approve_tenant_registration(
         db.rollback()
         raise
 
+    except EmailDeliveryError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                            "The administrator activation email "
+                            "could not be delivered. "
+                            "Organization approval was not completed. "
+                            "Please try again."
+                        ),
+        )from exc
+
     except IntegrityError:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Tenant approval failed due to a database conflict",
-        )
+        )from exc
+
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.post(

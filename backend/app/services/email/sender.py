@@ -1,23 +1,22 @@
 import smtplib
 import ssl
+
 from datetime import datetime
 from email.message import EmailMessage
 
-from app.services.email.config import get_email_settings, EmailSettings
+from app.services.email.config import get_email_settings
+
 
 class EmailDeliveryError(Exception):
     """Raised when an email cannot be delivered."""
 
-def send_invitation_email(
-        *,
-        recipient_email: str,
-        recipient_name: str,
-        organization_name: str,
-        tenant_id: int,
-        role: str,
-        invitation_url: str,
-        expires_at: datetime,
-) -> None:
+
+# ==========================================
+# SHARED SMTP EMAIL DELIVERY
+# ==========================================
+
+def send_email_message(message: EmailMessage) -> None:
+
     settings = get_email_settings()
 
     if not all(
@@ -32,40 +31,11 @@ def send_invitation_email(
             "SMTP email delivery is not configured."
         )
 
-    message = EmailMessage()
-    message["subject"] = (
-        f"You're invited to join {organization_name} on VoltRoute"
-    )
-    message["From"] = settings.from_email
-    message["To"] = recipient_email
+    if "From" not in message:
+        message["From"] = settings.from_email
 
-    message.set_content(
-        f"""Hello {recipient_name},
-        
-You've been invited to join {organization_name} on VoltRoute.
-
-Organization ID: {tenant_id}
-Assigned role: {role}
-
-When signing in, select Organization Login and enter:
-- Organization ID: {tenant_id}
-- Your email address
-- The password you created during activation
-
-To activate your account, open this link:
-
-{invitation_url}
-
-This invitation expires on:
-{expires_at.strftime('%Y-%m-%d %H:%M:%S UTC')}
-
-If you were not expecting this invitation, you can ignore this email.
-
-VoltRoute
-Fleet Intelligence
-"""
-    )
     try:
+
         context = ssl.create_default_context()
 
         with smtplib.SMTP(
@@ -73,17 +43,98 @@ Fleet Intelligence
             settings.smtp_port,
             timeout=15,
         ) as smtp:
+
             smtp.ehlo()
+
             smtp.starttls(context=context)
+
             smtp.ehlo()
 
             smtp.login(
-                settings.smtp_username, settings.smtp_password
+                settings.smtp_username,
+                settings.smtp_password,
             )
 
-            smtp.send_message(message)
+            refused = smtp.send_message(message)
+
+            if refused:
+                raise EmailDeliveryError(
+                    "One or more email recipients were rejected."
+                )
 
     except (smtplib.SMTPException, OSError) as exc:
+
         raise EmailDeliveryError(
-            "Unable to send invitation email."
+            "Unable to deliver email."
         ) from exc
+
+
+# ==========================================
+# EXISTING INVITATION EMAIL
+# ==========================================
+
+def send_invitation_email(
+    *,
+    recipient_email: str,
+    recipient_name: str,
+    organization_name: str,
+    tenant_id: int,
+    role: str,
+    invitation_url: str,
+    expires_at: datetime,
+) -> None:
+
+    role_labels = {
+        "tenant_admin": "Company Administrator",
+        "fleet_manager": "Fleet Manager",
+        "driver": "Driver",
+    }
+
+    role_label = role_labels.get(role, role)
+
+    message = EmailMessage()
+
+    message["Subject"] = (
+        f"You're invited to join {organization_name} on VoltRoute"
+    )
+
+    message["To"] = recipient_email
+
+    message.set_content(
+        f"""Hello {recipient_name},
+
+You've been invited to join {organization_name} on VoltRoute.
+
+Assigned role: {role_label}
+
+To activate your organization work account, open the link below:
+
+{invitation_url}
+
+During activation, you will:
+
+1. Create your organization-managed work username.
+2. Receive your assigned VoltRoute work email.
+3. Create a secure password.
+4. Activate your account.
+
+After activation, you will receive a confirmation email
+containing your assigned work email.
+
+You can then sign in using your work email and password.
+You do not need to enter an organization ID.
+
+This invitation expires on:
+{expires_at.strftime('%Y-%m-%d %H:%M:%S UTC')}
+
+If you were not expecting this invitation,
+you can safely ignore this email.
+
+Welcome aboard,
+
+The VoltRoute Team
+Electric Fleet Intelligence
+"""
+    )
+
+    send_email_message(message)

@@ -1,4 +1,3 @@
-
 from datetime import datetime, timezone
 
 from sqlalchemy import (
@@ -9,7 +8,11 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import (
+    Mapped,
+    mapped_column,
+    relationship,
+)
 
 from .base import Base
 
@@ -21,16 +24,30 @@ class User(Base):
         UniqueConstraint(
             "tenant_id",
             "email",
-            name="uq_users_tenant_email"
+            name="uq_users_tenant_email",
         ),
         UniqueConstraint(
             "tenant_id",
             "id",
-            name="uq_users_tenant_id"
+            name="uq_users_tenant_id",
+        ),
+        UniqueConstraint(
+            "work_email",
+            name="uq_users_work_email",
         ),
         CheckConstraint(
             "role IN ('tenant_admin', 'fleet_manager', 'driver')",
-            name="ck_users_role"
+            name="ck_users_role",
+        ),
+        CheckConstraint(
+            """
+            work_email IS NULL OR (
+                work_email = lower(work_email)
+                AND work_email = btrim(work_email)
+                AND length(work_email) > 0
+            )
+            """,
+            name="ck_users_work_email_normalized",
         ),
     )
 
@@ -41,47 +58,58 @@ class User(Base):
     tenant_id: Mapped[int] = mapped_column(
         ForeignKey("tenants.id"),
         nullable=False,
-        index=True
+        index=True,
     )
 
     full_name: Mapped[str] = mapped_column(
         String(150),
-        nullable=False
+        nullable=False,
     )
+
+    # Personal/contact email.
+    # Used for invitations and account recovery.
 
     email: Mapped[str] = mapped_column(
         String(255),
-        nullable=False
+        nullable=False,
+    )
+
+    # Organization-managed login identity.
+    # Globally unique across all organizations.
+
+    work_email: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
     )
 
     password_hash: Mapped[str] = mapped_column(
         String(255),
-        nullable=False
+        nullable=False,
     )
 
     role: Mapped[str] = mapped_column(
         String(30),
         nullable=False,
-        default="driver"
+        default="driver",
     )
 
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
-        default=True
+        default=True,
     )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
-        nullable=False
+        nullable=False,
     )
 
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
-        nullable=False
+        nullable=False,
     )
 
     tenant = relationship("Tenant")

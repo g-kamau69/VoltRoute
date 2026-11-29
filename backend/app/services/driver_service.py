@@ -4,6 +4,47 @@ from sqlalchemy.orm import Session
 from app.models.user import User
 from app.schemas.driver import DriverSummaryResponse
 
+from datetime import datetime, timezone
+
+from fastapi import HTTPException
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.schemas.driver import DriverUpdate
+
+def update_driver(
+        db: Session,
+        tenant_id: int,
+        driver_id: int,
+        payload: DriverUpdate,
+):
+    statement = (
+        select(User).where(
+            User.id == driver_id,
+            User.tenant_id == tenant_id,
+            User.role == "driver",
+        )
+        .with_for_update()
+    )
+
+    driver = db.scalar(statement)
+
+    if driver is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Driver not found.",
+        )
+
+    driver.full_name = payload.full_name
+    driver.updated_at = datetime.now(timezone.utc)
+    driver.is_active = payload.is_active
+    try:
+        db.commit()
+        db.refresh(driver)
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+
+    return driver
 
 def list_drivers(
     db: Session,

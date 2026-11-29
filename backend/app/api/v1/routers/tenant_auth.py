@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import func, select
+from pydantic import BaseModel, EmailStr
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.tenant_dependencies import get_current_tenant_user
@@ -17,7 +17,6 @@ router = APIRouter(
 )
 
 class TenantLoginRequest(BaseModel):
-    tenant_id: int = Field(gt=0)
     email: EmailStr
     password: str
 
@@ -49,8 +48,7 @@ def tenant_login(
     user = db.scalar(
         select(User)
         .where(
-            User.tenant_id == payload.tenant_id,
-            func.lower(User.email) == normalized_email,
+            User.work_email == normalized_email,
         )
     )
 
@@ -60,7 +58,7 @@ def tenant_login(
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid tenant ID, email, or password",
+            detail="Invalid work email or password",
         )
 
     if not user.is_active:
@@ -84,7 +82,7 @@ def tenant_login(
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="User tenant user role",
+            detail="Invalid organization account role",
         )
 
     access_token = create_tenant_access_token(
