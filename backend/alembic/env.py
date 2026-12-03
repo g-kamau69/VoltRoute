@@ -6,10 +6,21 @@ from sqlalchemy import pool
 from alembic import context
 
 from app.models.base import Base
+from app.models import order
 from app.models import vehicle_assignment
 from app.models import tenant_invitation
 from app.models import organization_verification
-
+from app.models import identity_verification
+from app.models import driver_qualification
+from app.models import verification_audit_log
+from app.models.vehicle_maintenance import VehicleMaintenance
+from app.models.energy_station import (
+    EnergyStation,
+    InfrastructureSyncRun,
+)
+from app.models.infrastructure_raw_record import (
+    InfrastructureRawRecord,
+)
 from app.models import (
     tenant,
     user,
@@ -117,3 +128,4 @@ if context.is_offline_mode():
     run_migrations_offline()
 else:
     run_migrations_online()
+

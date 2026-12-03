@@ -3,7 +3,9 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from .database import engine
 from fastapi.middleware.cors import CORSMiddleware
-
+from app.api.v1.routers.tenant_infrastructure import (
+    router as tenant_infrastructure_router,
+)
 from app.api.v1.routers.swap_providers import router as swap_providers_router
 from app.api.v1.routers.platform_auth import router as platform_auth_router
 from app.api.v1.routers.tenant_registration import router as tenant_registration_router
@@ -16,7 +18,15 @@ from app.api.v1.routers import tenant_vehicles
 from app.api.v1.routers import tenant_staff_invitations
 from app.api.v1.routers import tenant_vehicle_assignments
 from app.api.v1.routers import tenant_vehicle_telemetry
-
+from app.api.v1.routers import platform_dashboard
+from app.api.v1.routers import platform_registration_checks
+from app.api.v1.routers import tenant_orders
+from app.api.v1.routers.tenant_drivers import (
+    router as tenant_drivers_router,
+)
+from app.api.v1.routers.tenant_maintenance import (
+    router as tenant_maintenance_router,
+)
 app = FastAPI(
     title="VoltRoute API",
     description="Smart EV Fleet Management and Route Optimization System",
@@ -27,10 +37,21 @@ app.include_router(
     swap_providers_router,
     prefix="/api/v1"
 )
-
+app.include_router(
+    tenant_infrastructure_router,
+    prefix="/api/v1",
+)
+app.include_router(
+    tenant_maintenance_router,
+    prefix="/api/v1",
+)
 app.include_router(
     platform_auth_router,
     prefix="/api/v1"
+)
+app.include_router(
+    tenant_drivers_router,
+    prefix="/api/v1",
 )
 app.include_router(
     tenant_registration_router,
@@ -70,6 +91,18 @@ app.include_router(
 )
 app.include_router(
     tenant_vehicle_telemetry.router,
+    prefix="/api/v1",
+)
+app.include_router(
+    platform_registration_checks.router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    platform_dashboard.router, 
+    prefix="/api/v1")
+app.include_router(
+    tenant_orders.router,
     prefix="/api/v1",
 )
 
